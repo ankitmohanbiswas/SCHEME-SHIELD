@@ -1,6 +1,9 @@
 from groq import Groq
+from dotenv import load_dotenv
+import os
+load_dotenv()
 
-client = Groq(api_key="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")
+client = Groq(api_key=os.getenv("GROQ_API_KEY"))
 
 def generate_explanation(verdict: dict, user_text: str) -> str:
 
