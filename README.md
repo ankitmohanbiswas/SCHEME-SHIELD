@@ -1,178 +1,228 @@
 # SchemeShield
 
-A hybrid AI system for detecting suspicious or irregular behavior in government welfare scheme applications — built to help applicants figure out if what they're being asked to do is actually required.
+![Python](https://img.shields.io/badge/Python-3.10+-blue)
+![Framework](https://img.shields.io/badge/Framework-Streamlit-orange)
+![Database](https://img.shields.io/badge/Database-PostgreSQL-blue)
+![VectorDB](https://img.shields.io/badge/Vector%20Search-FAISS-green)
+![Model](https://img.shields.io/badge/Embeddings-SentenceTransformers-red)
+![LLM](https://img.shields.io/badge/LLM-Groq%20%7C%20LLaMA-purple)
+
+A hybrid AI system for detecting suspicious or irregular behavior in government welfare scheme applications — helping users determine whether requests are legitimate, suspicious, or illegal.
 
 ---
 
-## What This Is
+## Overview
 
-When people apply for government welfare schemes (pensions, ration cards, housing benefits, etc.), they sometimes get asked for things that aren't actually required — informal payments, unnecessary documents, or vague "processing arrangements". Most applicants don't know whether these requests are legitimate or not.
+Applicants are often asked for unnecessary payments or documents during welfare scheme processes. SchemeShield analyzes user-reported interactions and classifies them based on rule compliance, supported by actual scheme clauses.
 
-SchemeShield takes a complaint or description of an interaction and runs it through a pipeline to determine whether the reported behavior appears to be compliant with scheme rules, suspicious, or outright illegal. The output includes a verdict and a plain-language explanation grounded in actual scheme clauses.
-
-This isn't a legal authority. It's a structured analysis tool that tries to give applicants some clarity before they decide what to do next.
+This is a **decision-support system**, not a legal authority.
 
 ---
 
-## How It Works
+## Architecture
 
-The system is not just an LLM prompt, the decision logic is deterministic and rule-based;
-the LLM is only used for semantic interpretation and generating readable explanations.
-the decisions are taken based on the RULE ENGINE.
-```
+The system follows a **layered, deterministic-first pipeline**, where decision-making is rule-based and LLMs are used only for interpretation and explanation.
+
+
 User Input
-  → Signal Detection         (payment/document signals)
-  → Rule Engine              (LEGAL / ILLEGAL / HIGH_RISK / NEEDS_MORE_INFO)
-  → Clarification Loop       (follow-up questions if evidence is weak)
-  → Semantic Corruption Layer (embedding-based detection of implicit language or any sort of bribery)
-  → RAG Clause Retrieval     (FAISS search over scheme clause embeddings)
-  → LLM Explanation Layer    (Groq API generates the final explanation)
-  → Final Verdict
-```
+↓
+Signal Detection (Regex + heuristics)
+↓
+Rule Engine (Deterministic verdict)
+↓
+Clarification Loop (if needed)
+↓
+Semantic Layer (Embedding-based signal detection)
+↓
+RAG Retrieval (FAISS + scheme clauses)
+↓
+LLM Explanation (Groq / LLaMA)
+↓
+Final Verdict
 
-The reason for this design: LLMs are unreliable as decision-makers for something like this. They hallucinate, they hedge, and they don't reliably enforce rules. Keeping the decision layer deterministic and using the LLM only for explanation and semantic fuzzing gives you more consistent and auditable results.
+
+--------------------------------------------------------*----------------------------------------------------------------------
+
+The rule engine is the source of truth. LLMs are used only for semantic understanding and explanation, ensuring consistency and auditability.
 
 ---
 
 ## Features
 
-**Signal Detection**  
-Parses user input for explicit or implicit references to money, fees, or unusual document requirements. This covers both direct language ("pay ₹500") and softer signals ("make some arrangement").
-
-**Rule Engine**  
-Checks detected signals against known scheme rules. Returns one of four verdicts:
-- `LEGAL` — the request appears to be within scheme rules
-- `ILLEGAL` — a clear rule violation was detected
-- `HIGH_RISK_SIGNAL` — something suspicious was detected, but not definitively illegal
-- `NEEDS_MORE_INFO` — not enough context to make a call
-
-**Clarification Loop**  
-If the initial verdict is `NEEDS_MORE_INFO` or the signal confidence is low, the system generates targeted follow-up questions to get more context before finalizing the verdict.
-
-**RAG Clause Retrieval**  
-Relevant scheme clauses are pulled from a FAISS index using SentenceTransformer embeddings. These clauses are used to ground the LLM explanation in actual policy text rather than general knowledge.
-
-**LLM Explanation Layer**  
-The Groq API takes the verdict, the retrieved clauses, and the original complaint, and generates a clear explanation of why the system reached its conclusion.
-
-**Streamlit Interface**  
-A simple web UI for entering complaints and reading the analysis. Nothing fancy — just a form and a result panel.
+- **Signal Detection** — Identifies explicit and implicit references to payments or unusual requirements  
+- **Rule Engine** — Classifies into `LEGAL`, `ILLEGAL`, `HIGH_RISK_SIGNAL`, `NEEDS_MORE_INFO`  
+- **Clarification Loop** — Asks follow-up questions when context is insufficient  
+- **Semantic Layer** — Detects indirect or disguised corruption signals using embeddings  
+- **RAG Retrieval** — Fetches relevant scheme clauses using FAISS + SentenceTransformers  
+- **LLM Explanation** — Generates clear, clause-backed reasoning using Groq API  
+- **Streamlit UI** — Simple interface for submitting and analyzing complaints  
 
 ---
 
 ## Project Structure
-
-```
 SCHEME-SHIELD/
 │
-├── app/
-│   └── app.py              # Streamlit entry point
+├── app/                          # UI Layer
+│   └── app.py                    # Streamlit entry point
 │
-├── RAG/
-│   ├── emb.py              # Embedding generation
-│   ├── retriever.py        # FAISS query logic
-│   └── index_builder.py    # Builds the FAISS index from clause data
+├── PIPELINE/                     # Orchestration Layer
+│   ├── main_hand.py              # Main pipeline controller
+│   ├── clarification.py          # Follow-up logic
+│   ├── chunker.py                # Input preprocessing
+│   └── pdf_read.py               # PDF parsing (rules ingestion)
 │
-├── DB/
-│   └── postgres.py         # Scheme rule storage and queries
+├── RULE_ENGINE/                  # Core Decision Layer (MOST IMPORTANT)
+│   ├── rule_engine.py            # Verdict logic
+│   └── rule.py                   # Rule definitions
 │
-├── llm/
-│   ├── explain.py          # Final explanation generation (Groq)
-│   └── semantic_layer.py   # Embedding-based corruption signal detection
+├── REGEX/                        # Fast filtering layer
+│   └── detect.py                 # Pattern-based signal detection
 │
-├── rule_engine.py          # Core verdict logic
-├── detect.py               # Signal detection (money, documents, etc.)
-├── clarification.py        # Follow-up question generation
-├── main.py                 # Pipeline orchestration
-└── requirements.txt
-```
+├── RAG/                          # Retrieval Layer
+│   ├── emb.py                    # Embedding generation
+│   ├── retriever.py              # FAISS search
+│   └── index_builder.py          # Index creation
+│
+├── llm/                          # LLM Layer (support, not decision)
+│   ├── explain.py                # Final explanation generation
+│   ├── semantic_layer.py         # Corruption signal detection
+│   └── verdict_explainer.py      # Structured reasoning formatting
+│
+├── DB/                           # Data Layer
+│   └── postgres.py               # Scheme rule storage
+│
+├── MUST/                         # Knowledge Base
+│   ├── guidelines/               # Raw scheme PDFs
+│   │   └── wb_pension_guidelines.pdf
+│   └── schemes/                  # Structured scheme data
+│       ├── wb_pension.json
+│       ├── kishan_yojna.json
+│       ├── clauses.txt
+│       └── loder.py              # Data loader
+│
+├── LOGS/                         # Logging
+│   └── logger.py
+│
+├── main.py                       # Entry point (pipeline trigger)
+├── logs.json                     # Sample/test data
+├── clauses.pkl                   # Serialized embeddings
+├── faiss_index.bin               # Vector index
+├── req.txt / requirements.txt
+├── .env
+├── .gitignore
+└── venv/
+
+
 
 ---
 
 ## Setup
 
-**Clone the repo**
-```bash
+'''
 git clone https://github.com/your-username/scheme-shield.git
 cd scheme-shield
-```
 
-**Create a virtual environment**
-```bash
 python -m venv venv
 source venv/bin/activate  # Windows: venv\Scripts\activate
-```
 
-**Install dependencies**
-```bash
 pip install -r requirements.txt
-```
+Create a .env file in the root:
 
-**Set environment variables**
-
-Create a `.env` file in the root:
-```
 GROQ_API_KEY=your_groq_api_key
-POSTGRES_URL=postgresql://user:password@localhost:5432/schemeshield
-```
+POSTGRES_URL=your_postgres_url
 
-**Build the FAISS index**
-```bash
+Build the FAISS index:
+
 python RAG/index_builder.py
-```
-This needs to be run once (or whenever the clause dataset changes) to populate the vector index.
 
-**Run the app**
-```bash
+Run the application:
+
 streamlit run app/app.py
-```
+'''
 
----
+## Example (1)
 
-## Example
+Input:
+The officer told me I need to pay ₹300 to process my pension application.
 
-**Input:**
-> "The officer told me I need to pay ₹300 to process my old age pension application."
-
-**Output:**
-```
+Output:
 Verdict: ILLEGAL
 
-The Old Age Pension scheme does not permit any processing fees to be
-charged to applicants. Clause 7(b) of the scheme guidelines states:
-"No fee of any kind shall be collected from the beneficiary at any
-stage of application or verification."
+The scheme does not allow any processing fees. Relevant clause:
+"No fee of any kind shall be collected from the beneficiary."
+This appears to be an unauthorized request.
 
-This request appears to be an unauthorized demand. You may file a
-complaint with the scheme's grievance portal or the district welfare office.
-```
+## Example (2)
+Input:
+The officer told me I need to pay something mroe to process my pension application.
 
----
+Output:
+Verdict: NEEDS MORE INFO
+
+FOLLOW UP QUESTION:
+ARE YOU INFERING THAT THE OFFICER WAS ASKING MORE MONEY THAN 0 RUPEES (MORE THAN THE ACTUAL GOVT .DOCUMENTED CHARGE)
+
+ANSWER:
+YES
+
+VERDICT:
+ILLEGAL
+
+The scheme does not allow any processing fees. Relevant clause:
+"No fee of any kind shall be collected from the beneficiary."
+This appears to be an unauthorized request.
 
 ## Limitations
 
-- The system's accuracy is directly tied to the quality and completeness of the scheme rule database. If a scheme isn't in the database, it can't be analyzed.
-- Semantic detection can miss subtle or indirect corruption language, especially phrasing that doesn't resemble training examples.
-- RAG retrieval is only as good as the clause dataset. Missing or poorly formatted clauses will lead to weaker explanations.
-- This is not a legal tool and should not be treated as one. Verdicts are for informational purposes only.
-- Currently only supports a limited set of schemes. Coverage depends on what's been loaded into the database.
+Dependent on completeness of scheme rule database
+May miss subtle or uncommon corruption phrasing
+RAG quality depends on clause dataset quality
+Not a legal authority — informational use only
+Limited scheme coverage
 
----
+## Future Improvements
 
-## Possible Next Steps
+Automatic scheme detection
+Better support for regional/colloquial language
+Direct parsing of official PDFs
+Confidence scoring for verdicts
 
-- Support for multiple schemes with automatic scheme identification from the complaint text
-- Better handling of regional and colloquial language for corruption signals (in process) 
-- Parsing scheme rules directly from official PDFs rather than manual entry
-- Confidence scoring on verdicts to make uncertainty more explicit
+## Tech Stack
 
----
 
-## Stack
 
-- Python
-- Streamlit
-- PostgreSQL
-- FAISS
-- SentenceTransformers
-- Groq API
+## Tech Stack
+
+- **Python** — Core development language
+
+### System Architecture
+- Hybrid AI System (Rule Engine + RAG + LLM)
+- Modular pipeline design for decision flow
+
+### Machine Learning & NLP
+- SentenceTransformers (`all-MiniLM-L6-v2`) — semantic embeddings
+- Custom semantic corruption detection layer
+
+### Retrieval-Augmented Generation (RAG)
+- FAISS — vector similarity search
+- Embedding-based clause retrieval system
+
+### Large Language Models
+- Groq (LLaMA 3.1)
+  - Query expansion
+  - Context-aware explanation generation
+
+### Database
+- PostgreSQL — structured storage of scheme data and rules
+
+### Frontend
+- Streamlit — interactive UI for user queries and system feedback
+
+### Supporting Tools
+- psycopg2 — database connectivity
+- pickle — vector index metadata storage
+- python-dotenv — environment configuration
+
+### DevOps / Workflow
+- Git & GitHub — version control
+- Virtual environments (venv)
